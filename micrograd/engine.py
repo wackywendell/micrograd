@@ -80,7 +80,7 @@ class Pow(Operation):
         return f"**{self.exponent}"
 
 
-class RelU(Operation):
+class ReLU(Operation):
     def __init__(self):
         pass
 
@@ -124,7 +124,7 @@ class Value:
         return Value(Pow(other), (self,))
 
     def relu(self):
-        return Value(RelU(), (self,))
+        return Value(ReLU(), (self,))
 
     """
     Set gradient of this node, and propagate to children of this node, recursively
