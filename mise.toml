@@ -8,11 +8,15 @@ _.python.venv.create = true
 
 [tasks.setup]
 run = [
-  ".venv/bin/python3 -m ensurepip --upgrade",
-  ".venv/bin/python3 -m pip install -e '.[dev]'",
+    ".venv/bin/python3 -m ensurepip --upgrade",
+    ".venv/bin/python3 -m pip install -e '.[dev]'",
 ]
 sources = ["setup.py"]
 
 [tasks.test]
-depends = ["setup"]
+depends = ["setup", "mypy"]
 run = ".venv/bin/python3 -m pytest test"
+
+[tasks.mypy]
+depends = ["setup"]
+run = ".venv/bin/python3 -m mypy micrograd"

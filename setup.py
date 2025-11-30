@@ -28,6 +28,7 @@ setuptools.setup(
             "matplotlib",
             "scikit-learn",
             "graphviz",  # for trace_graph.ipynb
+            "mypy>=1.10.0",
         ],
     },
 )
