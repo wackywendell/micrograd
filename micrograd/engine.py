@@ -104,17 +104,22 @@ class Value:
         if isinstance(op_or_value, (int, float)):
             assert len(_children) == 0
             op = Constant(op_or_value)
-        self.data = op.calc(*_children)
+
+        children = tuple(Value.as_value(c) for c in _children)
+
+        self.data = op.calc(*children)
         self.grad = 0
-        self._prev = tuple(_children)
+        self._prev = tuple(children)
         self._op = op
 
+    @staticmethod
+    def as_value(x):
+        return x if isinstance(x, Value) else Value(x)
+
     def __add__(self, other):
-        other = other if isinstance(other, Value) else Value(other)
         return Value(Add(), (self, other))
 
     def __mul__(self, other):
-        other = other if isinstance(other, Value) else Value(other)
         return Value(Mul(), (self, other))
 
     def __pow__(self, other):
