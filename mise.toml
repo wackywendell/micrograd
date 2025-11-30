@@ -1,0 +1,18 @@
+[tools]
+python = "3.10"
+
+[env]
+# Auto-create virtualenv at .venv (if available)
+_.python.venv.path = ".venv"
+_.python.venv.create = true
+
+[tasks.setup]
+run = [
+    ".venv/bin/python3 -m ensurepip --upgrade",
+    ".venv/bin/python3 -m pip install -e '.[dev]'",
+]
+sources = ["setup.py"]
+
+[tasks.test]
+depends = ["setup"]
+run = ".venv/bin/python3 -m pytest test"

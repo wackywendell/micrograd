@@ -18,5 +18,16 @@ setuptools.setup(
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],
-    python_requires='>=3.6',
+    python_requires=">=3.6",
+    extras_require={
+        "dev": [
+            "torch",  # PyTorch for development/comparison
+            "pytest>=7",
+            "numpy>=1.26",
+            "ipykernel",  # For demo.ipynb
+            "matplotlib",
+            "scikit-learn",
+            "graphviz",  # for trace_graph.ipynb
+        ],
+    },
 )
