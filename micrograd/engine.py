@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Iterable, Tuple, Union
 
 Number = Union[int, float]
 
 
 class Operation(ABC):
+    def __call__(self, *children: Union["Value", Number]) -> "Value":
+        return Value(self, tuple(as_value(c) for c in children))
+
     @abstractmethod
     def calc(self, *inputs: "Value") -> float:
         raise NotImplementedError
@@ -19,9 +23,12 @@ class Operation(ABC):
         return self.__class__.__name__
 
 
+@dataclass(frozen=True)
 class Constant(Operation):
+    value: float
+
     def __init__(self, value: Union[int, float]) -> None:
-        self.value = float(value)
+        object.__setattr__(self, "value", float(value))
 
     def calc(self, *inputs: Value) -> float:
         assert len(inputs) == 0
@@ -40,7 +47,7 @@ class Add(Operation):
         pass
 
     def calc(self, *inputs: Value) -> float:
-        return sum([i.data for i in inputs], start=0.0)
+        return sum((i.data for i in inputs), 0.0)
 
     def grad(self, value: Value, *inputs: Value) -> float:
         # Return the multiplicity of this value in the input list
@@ -119,32 +126,32 @@ class ReLU(Operation):
 class Value:
     """stores a single scalar value and its gradient"""
 
+    __slots__ = ("data", "grad", "_prev", "_op")
+
     def __init__(
-        self, op_or_value: Union[Operation, Number], _children: Iterable["Value"] = ()
+        self,
+        op_or_value: Union[Operation, Number],
+        _children: Iterable[Union["Value", Number]] = (),
     ) -> None:
         if isinstance(op_or_value, (int, float)):
-            children: Tuple[Value, ...] = tuple(_children)
+            children: Tuple[Value, ...] = tuple(_children)  # type: ignore[arg-type]
             assert len(children) == 0
             op: Operation = Constant(op_or_value)
         else:
             assert isinstance(op_or_value, Operation)
             op = op_or_value
-            children = tuple(Value.as_value(c) for c in _children)
+            children = tuple(as_value(c) for c in _children)
 
         self.data = op.calc(*children)
         self.grad: float = 0.0
         self._prev: Tuple[Value, ...] = children
         self._op: Operation = op
 
-    @staticmethod
-    def as_value(x: Union["Value", Number]) -> "Value":
-        return x if isinstance(x, Value) else Value(x)
-
     def __add__(self, other: Union["Value", Number]) -> "Value":
-        return Value(Add(), (self, Value.as_value(other)))
+        return Value(ADD, (self, as_value(other)))
 
     def __mul__(self, other: Union["Value", Number]) -> "Value":
-        return Value(Mul(), (self, Value.as_value(other)))
+        return Value(MUL, (self, as_value(other)))
 
     def __pow__(self, other: Number) -> "Value":
         assert isinstance(other, (int, float)), (
@@ -153,7 +160,7 @@ class Value:
         return Value(Pow(other), (self,))
 
     def relu(self) -> "Value":
-        return Value(ReLU(), (self,))
+        return Value(RELU, (self,))
 
     """
     Set gradient of this node, and propagate to children of this node, recursively
@@ -206,3 +213,13 @@ class Value:
 
     def __repr__(self) -> str:
         return f"Value(data={self.data}, grad={self.grad})"
+
+
+def as_value(x: Union[Value, Number]) -> Value:
+    return x if isinstance(x, Value) else Value(x)
+
+
+# Stateless op singletons for convenience/reuse
+ADD = Add()
+MUL = Mul()
+RELU = ReLU()
