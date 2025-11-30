@@ -1,93 +1,178 @@
+class Operation:
+    pass
+
+
+class Constant(Operation):
+    def __init__(self, value):
+        self.value = float(value)
+
+    def calc(self, *inputs):
+        assert len(inputs) == 0
+        return self.value
+
+    def grad(self, value, *inputs):
+        assert len(inputs) == 0
+        return 0.0
+
+    def __repr__(self):
+        return repr(self.value)
+
+
+class Add(Operation):
+    def __init__(self):
+        pass
+
+    def calc(self, *inputs):
+        return sum([i.data for i in inputs], start=0.0)
+
+    def grad(self, value, *inputs):
+        # Return the multiplicity of this value in the input list
+        return sum(1 for v in inputs if v is value)
+
+    def __repr__(self):
+        return "+"
+
+
+class Mul(Operation):
+    def __init__(self):
+        pass
+
+    def calc(self, *inputs):
+        value = 1.0
+        for i in inputs:
+            value *= i.data
+        return value
+
+    def grad(self, value, *inputs):
+        # For each occurrence of `value` in the inputs, accumulate the product
+        # of all other inputs' data (handles repeated operands like x*x).
+        derivative = 0.0
+        for idx, v in enumerate(inputs):
+            if v is not value:
+                continue
+            prod = 1.0
+            for j, other in enumerate(inputs):
+                if j == idx:
+                    continue
+                prod *= other.data
+            derivative += prod
+        return derivative
+
+    def __repr__(self):
+        return "*"
+
+
+class Pow(Operation):
+    def __init__(self, exponent):
+        self.exponent = exponent
+
+    def calc(self, *inputs):
+        assert len(inputs) == 1
+        return inputs[0].data ** self.exponent
+
+    def grad(self, value, *inputs):
+        if value not in inputs:
+            return 0.0
+        assert len(inputs) == 1
+        return self.exponent * (value.data ** (self.exponent - 1))
+
+    def __repr__(self):
+        return f"**{self.exponent}"
+
+
+class RelU(Operation):
+    def __init__(self):
+        pass
+
+    def calc(self, *inputs):
+        assert len(inputs) == 1
+        value = inputs[0].data
+        return value if value > 0 else 0.0
+
+    def grad(self, value, *inputs):
+        assert len(inputs) == 1
+        if value not in inputs:
+            return 0.0
+        return 1.0 if value.data > 0 else 0.0
+
 
 class Value:
-    """ stores a single scalar value and its gradient """
+    """stores a single scalar value and its gradient"""
 
-    def __init__(self, data, _children=(), _op=''):
-        self.data = data
+    def __init__(self, op_or_value, _children=()):
+        op = op_or_value
+        if isinstance(op_or_value, (int, float)):
+            assert len(_children) == 0
+            op = Constant(op_or_value)
+        self.data = op.calc(*_children)
         self.grad = 0
-        # internal variables used for autograd graph construction
-        self._backward = lambda: None
-        self._prev = set(_children)
-        self._op = _op # the op that produced this node, for graphviz / debugging / etc
+        self._prev = tuple(_children)
+        self._op = op
 
     def __add__(self, other):
         other = other if isinstance(other, Value) else Value(other)
-        out = Value(self.data + other.data, (self, other), '+')
-
-        def _backward():
-            self.grad += out.grad
-            other.grad += out.grad
-        out._backward = _backward
-
-        return out
+        return Value(Add(), (self, other))
 
     def __mul__(self, other):
         other = other if isinstance(other, Value) else Value(other)
-        out = Value(self.data * other.data, (self, other), '*')
-
-        def _backward():
-            self.grad += other.data * out.grad
-            other.grad += self.data * out.grad
-        out._backward = _backward
-
-        return out
+        return Value(Mul(), (self, other))
 
     def __pow__(self, other):
-        assert isinstance(other, (int, float)), "only supporting int/float powers for now"
-        out = Value(self.data**other, (self,), f'**{other}')
-
-        def _backward():
-            self.grad += (other * self.data**(other-1)) * out.grad
-        out._backward = _backward
-
-        return out
+        assert isinstance(other, (int, float)), (
+            "only supporting int/float powers for now"
+        )
+        return Value(Pow(other), (self,))
 
     def relu(self):
-        out = Value(0 if self.data < 0 else self.data, (self,), 'ReLU')
+        return Value(RelU(), (self,))
 
-        def _backward():
-            self.grad += (out.data > 0) * out.grad
-        out._backward = _backward
+    """
+    Set gradient of this node, and propagate to children of this node, recursively
+    """
 
-        return out
+    def backpropagate(self):
+        for child in set(self._prev):
+            local_grad = self._op.grad(child, *self._prev)
+            child.grad += local_grad * self.grad
 
     def backward(self):
-
         # topological order all of the children in the graph
         topo = []
         visited = set()
+
         def build_topo(v):
             if v not in visited:
                 visited.add(v)
                 for child in v._prev:
                     build_topo(child)
                 topo.append(v)
+
         build_topo(self)
 
         # go one variable at a time and apply the chain rule to get its gradient
         self.grad = 1
         for v in reversed(topo):
-            v._backward()
+            v.backpropagate()
 
-    def __neg__(self): # -self
+    def __neg__(self):  # -self
         return self * -1
 
-    def __radd__(self, other): # other + self
+    def __radd__(self, other):  # other + self
         return self + other
 
-    def __sub__(self, other): # self - other
+    def __sub__(self, other):  # self - other
         return self + (-other)
 
-    def __rsub__(self, other): # other - self
+    def __rsub__(self, other):  # other - self
         return other + (-self)
 
-    def __rmul__(self, other): # other * self
+    def __rmul__(self, other):  # other * self
         return self * other
 
-    def __truediv__(self, other): # self / other
+    def __truediv__(self, other):  # self / other
         return self * other**-1
 
-    def __rtruediv__(self, other): # other / self
+    def __rtruediv__(self, other):  # other / self
         return other * self**-1
 
     def __repr__(self):
