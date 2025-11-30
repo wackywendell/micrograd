@@ -8,8 +8,8 @@ _.python.venv.create = true
 
 [tasks.setup]
 run = [
-    ".venv/bin/python3 -m ensurepip --upgrade",
-    ".venv/bin/python3 -m pip install -e '.[dev]'",
+  ".venv/bin/python3 -m ensurepip --upgrade",
+  ".venv/bin/python3 -m pip install -e '.[dev]'",
 ]
 sources = ["setup.py"]
 
